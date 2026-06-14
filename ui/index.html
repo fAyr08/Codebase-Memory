@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Codebase Memory | Vector + Graph Retrieval</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<style>
+  body { background-color: #0d1117; color: #dae3ee; font-family: 'Inter', sans-serif; }
+  .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+  .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+  .custom-scrollbar::-webkit-scrollbar-track { background: #0d1117; }
+  .custom-scrollbar::-webkit-scrollbar-thumb { background: #30363d; border-radius: 2px; }
+  .code-block { background-color: #0b141c; border: 1px solid #30363d; }
+  .shimmer {
+    background: linear-gradient(90deg, #161b22 25%, #1c2128 50%, #161b22 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite linear;
+  }
+  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  .sim-bar-fill { transition: width 0.6s ease; }
+  pre { white-space: pre-wrap; word-break: break-word; }
+</style>
+<script>
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        colors: {
+          "background": "#0d1117",
+          "primary": "#a2c9ff",
+          "secondary-fixed": "#8bfb91",
+          "surface-container-lowest": "#060f16",
+          "surface-container": "#182028",
+          "on-surface-variant": "#c0c7d4",
+          "surface-container-high": "#222b33",
+          "primary-fixed": "#d3e4ff",
+          "outline-variant": "#30363d",
+          "surface-bright": "#313a43",
+          "on-primary-container": "#003a6b",
+          "surface": "#0d1117",
+          "on-background": "#dae3ee",
+          "on-surface": "#dae3ee",
+          "surface-container-low": "#161b22",
+          "outline": "#8b919d",
+          "surface-dim": "#0b141c",
+          "tertiary": "#fabc45",
+          "on-primary": "#00315c",
+          "primary-container": "#58a6ff",
+          "surface-container-highest": "#2d363e",
+          "secondary-container": "#01872e",
+          "on-secondary-container": "#f7fff1",
+          "error": "#ffb4ab",
+          "surface-variant": "#2d363e"
+        }
+      }
+    }
+  }
+</script>
+</head>
+<body class="flex h-screen overflow-hidden">
+
+<!-- Sidebar -->
+<aside class="hidden md:flex flex-col h-full border-r border-outline-variant bg-surface-container-low w-[220px] flex-shrink-0">
+  <div class="p-4 flex flex-col gap-2 border-b border-outline-variant">
+    <div class="flex items-center gap-2">
+      <div class="w-2 h-2 rounded-full bg-green-400 animate-pulse" id="statusDot"></div>
+      <div class="flex flex-col">
+        <span class="text-xs font-medium text-on-surface" id="statusText">API Connecting...</span>
+        <span class="text-[11px] text-on-surface-variant" id="statusSub">checking backend</span>
+      </div>
+    </div>
+  </div>
+
+  <nav class="flex-1 py-3 overflow-y-auto">
+    <div class="flex flex-col">
+      <a class="flex items-center gap-2 bg-surface-container-high text-primary border-l-2 border-primary-container px-4 py-2 text-xs font-medium" href="#">
+        <span class="material-symbols-outlined text-[18px]">search</span>Query
+      </a>
+      <a class="flex items-center gap-2 text-on-surface-variant px-4 py-2 hover:bg-surface-container-high text-xs font-medium transition-colors" href="#">
+        <span class="material-symbols-outlined text-[18px]">hub</span>Call Graph
+      </a>
+      <a class="flex items-center gap-2 text-on-surface-variant px-4 py-2 hover:bg-surface-container-high text-xs font-medium transition-colors" href="#">
+        <span class="material-symbols-outlined text-[18px]">history</span>Query History
+      </a>
+    </div>
+  </nav>
+
+  <!-- Cache stats sidebar panel -->
+  <div class="p-3 border-t border-outline-variant flex flex-col gap-2">
+    <span class="text-[11px] uppercase tracking-widest text-on-surface-variant">Session Stats</span>
+    <div class="flex justify-between text-xs">
+      <span class="text-on-surface-variant">Queries</span>
+      <span class="text-on-surface font-medium font-mono" id="statQueries">0</span>
+    </div>
+    <div class="flex justify-between text-xs">
+      <span class="text-on-surface-variant">Cache hits</span>
+      <span class="text-green-400 font-medium font-mono" id="statHits">0</span>
+    </div>
+    <div class="flex justify-between text-xs">
+      <span class="text-on-surface-variant">Avg latency</span>
+      <span class="text-on-surface font-medium font-mono" id="statLatency">—</span>
+    </div>
+  </div>
+</aside>
+
+<!-- Main -->
+<div class="flex-1 flex flex-col min-w-0">
+
+  <!-- Header -->
+  <header class="flex justify-between items-center w-full px-4 h-12 bg-background border-b border-outline-variant z-10 flex-shrink-0">
+    <div class="flex items-center gap-3">
+      <span class="text-base font-bold text-primary tracking-tight">⬡ codebase-memory</span>
+      <span class="text-[11px] font-mono bg-surface-container-high text-on-surface-variant px-2 py-[2px] rounded border border-outline-variant">vector + graph</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="text-[11px] text-on-surface-variant font-mono hidden sm:block">⌘ + Enter to ask</span>
+    </div>
+  </header>
+
+  <!-- Content -->
+  <main class="flex-1 overflow-y-auto custom-scrollbar">
+    <div class="max-w-[820px] mx-auto px-4 py-6 flex flex-col gap-6">
+
+      <!-- Query box -->
+      <section class="flex flex-col gap-3">
+        <div class="relative">
+          <textarea
+            id="question"
+            class="w-full h-28 bg-surface-container-lowest border border-outline-variant text-on-surface font-mono text-sm p-3 rounded-lg focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-all resize-none"
+            placeholder="Ask anything about your codebase... e.g. how does the call graph get built?"
+          ></textarea>
+          <div class="absolute bottom-3 right-3 flex items-center gap-3">
+            <div class="flex items-center gap-1">
+              <span class="text-[11px] text-on-surface-variant">Top</span>
+              <select id="topK" class="bg-surface-container-high border border-outline-variant text-on-surface text-[11px] rounded px-1 py-[2px] focus:outline-none focus:ring-1 focus:ring-primary font-mono">
+                <option>3</option>
+                <option selected>5</option>
+                <option>8</option>
+              </select>
+            </div>
+            <button
+              id="askBtn"
+              onclick="ask()"
+              class="bg-secondary-container text-on-secondary-container px-3 py-1.5 rounded text-xs font-bold hover:opacity-90 active:scale-95 transition-all flex items-center gap-1"
+            >
+              <span class="material-symbols-outlined text-[16px]">send</span>Ask
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Loading skeleton -->
+      <div id="skeleton" class="hidden flex-col gap-4">
+        <div class="bg-surface-container-low border border-outline-variant rounded-xl overflow-hidden">
+          <div class="px-4 py-2 border-b border-outline-variant bg-surface-container-high flex gap-3 items-center">
+            <div class="shimmer h-5 w-32 rounded"></div>
+            <div class="shimmer h-4 w-16 rounded"></div>
+          </div>
+          <div class="p-4 flex flex-col gap-3">
+            <div class="shimmer h-4 w-full rounded"></div>
+            <div class="shimmer h-4 w-4/5 rounded"></div>
+            <div class="shimmer h-4 w-3/4 rounded"></div>
+            <div class="shimmer h-4 w-full rounded mt-2"></div>
+            <div class="shimmer h-4 w-2/3 rounded"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Result -->
+      <div id="result" class="flex flex-col gap-4"></div>
+
+    </div>
+  </main>
+</div>
+
+<script>
+  const API = 'http://localhost:8000';
+
+  // session stats
+  let stats = { queries: 0, hits: 0, latencies: [] };
+
+  function updateStats(latency, isHit) {
+    stats.queries++;
+    if (isHit) stats.hits++;
+    stats.latencies.push(latency);
+    document.getElementById('statQueries').textContent = stats.queries;
+    document.getElementById('statHits').textContent = stats.hits;
+    const avg = stats.latencies.reduce((a,b)=>a+b,0) / stats.latencies.length;
+    document.getElementById('statLatency').textContent = avg < 100
+      ? avg.toFixed(1) + 'ms'
+      : (avg/1000).toFixed(2) + 's';
+  }
+
+  // health check on load
+  async function checkHealth() {
+    try {
+      const r = await fetch(`${API}/health`);
+      if (r.ok) {
+        document.getElementById('statusDot').className = 'w-2 h-2 rounded-full bg-green-400 animate-pulse';
+        document.getElementById('statusText').textContent = 'API Online';
+        document.getElementById('statusSub').textContent = 'backend connected';
+      } else throw new Error();
+    } catch {
+      document.getElementById('statusDot').className = 'w-2 h-2 rounded-full bg-red-500';
+      document.getElementById('statusText').textContent = 'API Offline';
+      document.getElementById('statusSub').textContent = 'start uvicorn server';
+    }
+  }
+
+  function cacheBadge(cache) {
+    if (!cache.hit) {
+      return `<div class="flex items-center gap-1 bg-yellow-900/30 border border-yellow-700/40 px-2 py-[2px] rounded text-yellow-400">
+        <span class="material-symbols-outlined text-[14px]">bolt</span>
+        <span class="font-mono text-[11px] font-bold">live</span>
+      </div>`;
+    }
+    if (cache.match_type === 'semantic') {
+      return `<div class="flex items-center gap-1 bg-blue-900/30 border border-blue-700/40 px-2 py-[2px] rounded text-primary">
+        <span class="material-symbols-outlined text-[14px]" style="font-variation-settings:'FILL' 1">diamond</span>
+        <span class="font-mono text-[11px] font-bold">semantic cache</span>
+      </div>`;
+    }
+    return `<div class="flex items-center gap-1 bg-green-900/30 border border-green-700/40 px-2 py-[2px] rounded text-green-400">
+      <span class="material-symbols-outlined text-[14px]" style="font-variation-settings:'FILL' 1">check_circle</span>
+      <span class="font-mono text-[11px] font-bold">exact cache</span>
+    </div>`;
+  }
+
+  function simBar(score) {
+    const pct = Math.round(score * 100);
+    const color = pct > 80 ? '#8bfb91' : pct > 60 ? '#fabc45' : '#a2c9ff';
+    return `
+      <div class="text-right">
+        <div class="font-mono text-[11px]" style="color:${color}">${score} sim</div>
+        <div class="w-14 h-1 bg-outline-variant rounded-full mt-1 overflow-hidden">
+          <div class="h-full sim-bar-fill rounded-full" style="width:${pct}%;background:${color}"></div>
+        </div>
+      </div>`;
+  }
+
+  async function ask() {
+    const question = document.getElementById('question').value.trim();
+    const topK = parseInt(document.getElementById('topK').value);
+    const btn = document.getElementById('askBtn');
+    const result = document.getElementById('result');
+    const skeleton = document.getElementById('skeleton');
+
+    if (!question) return;
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="material-symbols-outlined text-[16px] animate-spin">progress_activity</span>Thinking...';
+    result.innerHTML = '';
+    skeleton.classList.remove('hidden');
+    skeleton.classList.add('flex');
+
+    try {
+      const res = await fetch(`${API}/query`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, top_k: topK }),
+      });
+
+      if (!res.ok) throw new Error(`Server error ${res.status}`);
+      const data = await res.json();
+      const cache = data.cache;
+
+      skeleton.classList.add('hidden');
+      skeleton.classList.remove('flex');
+
+      updateStats(data.latency_ms, cache.hit);
+
+      // semantic match note
+      const semanticNote = (cache.hit && cache.match_type === 'semantic')
+        ? `<div class="mt-2 text-[11px] text-on-surface-variant font-mono italic">
+             matched: "${esc(cache.matched_question)}" · similarity ${cache.similarity}
+           </div>`
+        : '';
+
+      // sources — only shown on live responses
+      const sourcesHtml = (!cache.hit && data.sources.length)
+        ? `<div class="flex flex-col gap-2">
+            <h4 class="text-[11px] uppercase tracking-widest text-on-surface-variant flex items-center gap-1">
+              <span class="material-symbols-outlined text-[13px]">source</span>Sources
+            </h4>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+              ${data.sources.map(s => `
+                <div class="code-block p-2 rounded flex items-center justify-between">
+                  <div class="flex flex-col gap-0.5">
+                    <div class="flex items-center gap-1">
+                      <span class="material-symbols-outlined text-primary text-[14px]">description</span>
+                      <span class="font-mono text-[12px] text-on-surface">${esc(s.file.split('/').pop())}</span>
+                    </div>
+                    <span class="font-mono text-[11px] text-on-surface-variant pl-5">${esc(s.symbol || 'module')} · L${esc(s.lines)}</span>
+                  </div>
+                  ${simBar(s.score)}
+                </div>`).join('')}
+            </div>
+          </div>`
+        : '';
+
+      // graph neighbors — only shown on live responses
+      const neighborsHtml = (!cache.hit && data.graph_neighbors.length)
+        ? `<div class="flex flex-col gap-2">
+            <h4 class="text-[11px] uppercase tracking-widest text-on-surface-variant flex items-center gap-1">
+              <span class="material-symbols-outlined text-[13px]">hub</span>Call graph neighbors
+            </h4>
+            <div class="flex flex-wrap gap-2">
+              ${data.graph_neighbors.map(n => {
+                const parts = n.split(' :: ');
+                const sym = parts[1] || n;
+                return `<div class="bg-surface-container-high border border-outline-variant px-2 py-1 rounded flex items-center gap-1 text-[11px] font-mono text-on-surface-variant hover:border-primary transition-colors cursor-default">
+                  <span class="material-symbols-outlined text-[13px]">function</span>${esc(sym)}
+                </div>`;
+              }).join('')}
+            </div>
+          </div>`
+        : '';
+
+      result.innerHTML = `
+        <div class="bg-surface-container-low border border-outline-variant rounded-xl overflow-hidden">
+          <div class="px-4 py-2 border-b border-outline-variant bg-surface-container-high flex justify-between items-center">
+            <div class="flex items-center gap-3">
+              ${cacheBadge(cache)}
+              <span class="font-mono text-[11px] text-on-surface-variant">${data.latency_ms}ms</span>
+            </div>
+            <button onclick="copyAnswer(this)" class="text-[11px] text-on-surface-variant hover:text-on-surface flex items-center gap-1 transition-colors">
+              <span class="material-symbols-outlined text-[16px]">content_copy</span>
+            </button>
+          </div>
+          <div class="p-4 flex flex-col gap-4">
+            <div id="answerText" class="text-sm leading-relaxed text-on-surface">${esc(data.answer)}</div>
+            ${semanticNote}
+            ${sourcesHtml}
+            ${neighborsHtml}
+          </div>
+        </div>`;
+
+    } catch (err) {
+      skeleton.classList.add('hidden');
+      skeleton.classList.remove('flex');
+      result.innerHTML = `
+        <div class="bg-red-950/40 border border-red-800/50 rounded-lg p-4 flex items-start gap-2">
+          <span class="material-symbols-outlined text-red-400 text-[18px] flex-shrink-0">error</span>
+          <div>
+            <div class="text-sm font-medium text-red-400">Request failed</div>
+            <div class="text-xs text-on-surface-variant mt-1">${esc(err.message)}</div>
+            <div class="text-xs text-on-surface-variant mt-1">Make sure <code class="font-mono bg-surface-container-high px-1 rounded">uvicorn query_service.api.main:app --port 8000</code> is running.</div>
+          </div>
+        </div>`;
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<span class="material-symbols-outlined text-[16px]">send</span>Ask';
+    }
+  }
+
+  function copyAnswer(btn) {
+    const text = document.getElementById('answerText')?.innerText || '';
+    navigator.clipboard.writeText(text).then(() => {
+      btn.innerHTML = '<span class="material-symbols-outlined text-[16px] text-green-400">check</span>';
+      setTimeout(() => {
+        btn.innerHTML = '<span class="material-symbols-outlined text-[16px]">content_copy</span>';
+      }, 1500);
+    });
+  }
+
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // keyboard shortcut
+  document.getElementById('question').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) ask();
+  });
+
+  // check on load
+  checkHealth();
+</script>
+</body>
+</html>
