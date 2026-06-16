@@ -1,4 +1,4 @@
-`# Codebase Memory
+# Codebase Memory
 
 A persistent memory layer for AI-assisted software development.
 Instead of re-scanning a repository on every query, this system
