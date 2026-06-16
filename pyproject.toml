@@ -25,6 +25,7 @@ pydantic-settings = "^2.14.1"
 aiokafka = "^0.14.0"
 sentence-transformers = "^5.5.1"
 requests = "^2.34.2"
+mcp = "^1.27.2"
 
 
 [build-system]

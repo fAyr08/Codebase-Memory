@@ -31,6 +31,9 @@ class PythonParser(ASTParser):
             commit_sha=commit_sha,
         )
 
+    def extract_class_names(self, parsed_file: ParsedFile) -> list[str]:
+        return [symbol.name for symbol in parsed_file.classes()]
+
     def _walk(self, node: Node, content: str, file_path: str,
               symbols: list, imports: list, parent: str | None):
 
@@ -90,6 +93,4 @@ class PythonParser(ASTParser):
             if func_node:
                 calls.append(content[func_node.start_byte:func_node.end_byte])
         for child in node.children:
-            self._find_calls(child, content, calls)# test change
-# test change
-# test change
+            self._find_calls(child, content, calls)
